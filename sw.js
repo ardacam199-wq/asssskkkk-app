@@ -1,8 +1,14 @@
-var C = 'gorev-v6';
-var FILES = ['./', './index.html', './manifest.webmanifest', './photos.js', './photos/1.jpg', './photos/2.jpg', './photos/3.jpg', './photos/4.jpg', './photos/5.jpg', './photos/6.jpg', './icon-192.png', './icon-512.png'];
+var C = 'gorev-v7';
+var CORE = ['./', './index.html', './manifest.webmanifest', './photos.js', './icon-192.png', './icon-512.png'];
+var PICS = ['./1.jpg', './2.jpg', './3.jpg', './4.jpg', './5.jpg', './6.jpg'];
 
 self.addEventListener('install', function (e) {
-  e.waitUntil(caches.open(C).then(function (c) { return c.addAll(FILES); }));
+  e.waitUntil(
+    caches.open(C).then(function (c) {
+      // Fotoğraflar tek tek eklenir; biri bulunamazsa kurulum bozulmaz.
+      return Promise.all([c.addAll(CORE)].concat(PICS.map(function (u) { return c.add(u).catch(function () {}); })));
+    })
+  );
   self.skipWaiting();
 });
 
