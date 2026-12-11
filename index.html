@@ -52,6 +52,13 @@ input.name{flex:1;min-width:150px}
 .sw{width:44px;height:44px;border-radius:50%;border:3px solid transparent;cursor:pointer}
 .sw.on{border-color:var(--ink)}
 .note{font-size:13px;color:var(--mute);margin:6px 0 10px}
+.main{background:var(--ink);color:var(--bg);border-radius:22px;padding:16px;margin:0 0 4px;display:grid;gap:10px;border:2px solid var(--gold)}
+.main h3{margin:0;font-size:17px}
+.main .sub{font-size:13px;opacity:.8}
+.main .clock{font-size:42px;font-weight:800;font-variant-numeric:tabular-nums;text-align:center;color:var(--gold)}
+.main .row{display:flex;gap:8px}
+.main .row .add{flex:1}
+.main.fin{border-color:var(--mint)}
 .empty{color:var(--mute);padding:14px;text-align:center}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translate(-50%,140%);background:var(--gold);color:#1f1a33;font-weight:800;padding:14px 22px;border-radius:99px;transition:transform .4s;max-width:90%;text-align:center}
 .toast.show{transform:translate(-50%,0)}
@@ -82,6 +89,9 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     </div>
   </section>
 
+  <h2>Bu gece</h2>
+  <div id="main"></div>
+
   <h2>Bugünün görevleri</h2>
   <div id="list"></div>
 
@@ -110,6 +120,10 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       <label>İsim<input id="sn" maxlength="24" placeholder="Adını yaz"></label>
       <label>Renk<div class="sws" id="sw"></div></label>
       <label>Level unvanları (virgülle ayır)<input id="st"></label>
+      <label>Ana görev (her gece)<input id="mt" maxlength="60"></label>
+      <label>Ana görev puanı ve süresi (dakika)<div style="display:flex;gap:8px"><input id="mp" type="number" min="5" max="500" step="5" style="flex:1" aria-label="Puan"><input id="mm" type="number" min="5" max="30" step="1" style="flex:1" aria-label="Dakika"></div></label>
+      <label>Seri bonusu (her 3. gece üst üste, puan; 0 = kapalı)<input id="mb" type="number" min="0" max="200" step="5"></label>
+      <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="mo"> Ana görev açık</label>
     </div>
     <h2>Ona gönder</h2>
     <p class="note">Görev ve ödülleri düzenledikten sonra link oluştur, WhatsApp'tan gönder. Linke dokununca onun uygulaması güncellenir; puanları korunur.</p>
@@ -131,10 +145,12 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   var KC='gorev-cfg-v1',KP='gorev-prog-v2',COLORS=['#ff5c8a','#8a6bff','#2fbf8f','#ff8a3d','#2f9bff'];
   var DEF={tasks:[{id:1,t:'Bir bardak su iç',p:5,rep:true},{id:2,t:'Odayı topla',p:10},{id:3,t:'Spor / yürüyüş',p:20}],
     rewards:[{id:1,t:'Kahve ısmarla',c:40},{id:2,t:'Film gecesini o seçer',c:80},{id:3,t:'Sürpriz hediye',c:200}],
+    main:{t:'Yatmadan önce eşyaları yerine koy',p:30,min:10,on:true,bonus:10},
     name:'',color:'#ff5c8a',titles:['Çaylak','Yıldız Adayı','Düzen Ustası','Görev Avcısı','Süper Kahraman','Efsane','Görev Tanrıçası']};
   var $=function(i){return document.getElementById(i)};
   var adm=false;
 
+  function clamp(v,a,b){return Math.min(b,Math.max(a,v))}
   function str(v,n){return typeof v==='string'?v.trim().slice(0,n):''}
   function sanitize(o){
     if(!o||!Array.isArray(o.tasks)||!Array.isArray(o.rewards))return null;
@@ -143,12 +159,14 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     o.rewards.slice(0,60).forEach(function(k){var t=str(k&&k.t,60),p=Math.round(+(k&&k.c));if(t&&p>0&&p<=100000)c.rewards.push({id:Math.round(+k.id)||c.rewards.length+1,t:t,c:p})});
     (Array.isArray(o.titles)?o.titles:[]).slice(0,12).forEach(function(x){var t=str(x,30);if(t)c.titles.push(t)});
     if(!c.titles.length)c.titles=DEF.titles.slice();
+    var m=o.main||{};
+    c.main={t:str(m.t,60)||DEF.main.t,p:clamp(Math.round(+m.p)||DEF.main.p,5,500),min:clamp(Math.round(+m.min)||DEF.main.min,5,30),on:m.on!==false,bonus:(m.bonus==null?DEF.main.bonus:clamp(Math.round(+m.bonus)||0,0,200))};
     return c;
   }
   function nid(a){return a.reduce(function(m,x){return Math.max(m,x.id)},0)+1}
   function loadC(){try{var r=localStorage.getItem(KC);if(r){var c=sanitize(JSON.parse(r));if(c)return c}}catch(e){}return sanitize(DEF)}
   function saveC(){try{localStorage.setItem(KC,JSON.stringify(cfg))}catch(e){}}
-  function loadP(){try{var r=localStorage.getItem(KP);if(r){var o=JSON.parse(r);return{xp:o.xp||0,spent:o.spent||0,done:o.done||{}}}}catch(e){}return{xp:0,spent:0,done:{}}}
+  function loadP(){try{var r=localStorage.getItem(KP);if(r){var o=JSON.parse(r);return{xp:o.xp||0,spent:o.spent||0,done:o.done||{},timer:o.timer||null}}}catch(e){}return{xp:0,spent:0,done:{},timer:null}}
   function saveP(){try{localStorage.setItem(KP,JSON.stringify(P))}catch(e){}}
   var cfg=loadC(),P=loadP();
 
@@ -191,7 +209,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       if(adm)r.appendChild(mini('×','Görevi sil',function(){cfg.tasks=cfg.tasks.filter(function(x){return x.id!==k.id});change()}));
       L.appendChild(r);
     });
-    renderShop();
+    renderShop();renderMain();
   }
   function toggle(k){
     var dk=day(),d=P.done[dk]=P.done[dk]||[],i=k.rep?-1:d.indexOf(k.id),before=lvl(P.xp);
@@ -201,6 +219,48 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     else if(i===-1)toast('+'+k.p+' puan!');
   }
   function undoRep(k){var d=P.done[day()]||[],i=d.lastIndexOf(k.id);if(i<0)return;if(P.xp-k.p-P.spent<0){toast('Bu puanı ödül için harcadın, geri alınamaz');return}d.splice(i,1);P.xp-=k.p;saveP();render()}
+  var tick=null;
+  function pad(n){return ('0'+n).slice(-2)}
+  function mainDone(){return (P.done[day()]||[]).indexOf('main')>-1}
+  function dkey(d){return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()}
+  function streak(){var d=new Date(),n=0;if(!mainDone())d.setDate(d.getDate()-1);while((P.done[dkey(d)]||[]).indexOf('main')>-1){n++;d.setDate(d.getDate()-1)}return n}
+  function renderMain(){
+    var m=cfg.main,box=$('main');clearInterval(tick);box.innerHTML='';
+    var hd=box.previousElementSibling;
+    if(!m.on){box.hidden=true;if(hd)hd.hidden=true;return}
+    box.hidden=false;if(hd)hd.hidden=false;
+    var c=document.createElement('div');c.className='main';
+    var h=document.createElement('h3');h.textContent='🌙 Ana görev';
+    var t=document.createElement('div');t.textContent=m.t;t.style.fontWeight='600';
+    var sub=document.createElement('div');sub.className='sub';sub.textContent=m.min+' dk · +'+m.p+' puan';
+    c.appendChild(h);c.appendChild(t);c.appendChild(sub);
+    var sk=streak(),parts=[];
+    if(sk>0)parts.push('🔥 '+sk+' gece üst üste');
+    if(m.bonus>0){var lf=3-sk%3;parts.push(lf===1&&!mainDone()?'Bu gece bonus +'+m.bonus+'!':(sk>0?lf+' gece sonra':'3 gece üst üste yapınca')+' bonus +'+m.bonus)}
+    if(parts.length){var st=document.createElement('div');st.className='sub';st.textContent=parts.join(' · ');c.appendChild(st)}
+    function btn(txt,fn,alt){var b=document.createElement('button');b.type='button';b.className='add'+(alt?' alt':'');b.textContent=txt;b.onclick=fn;return b}
+    if(mainDone()){
+      c.className+=' fin';sub.textContent='Bugün tamamlandı ✓ +'+m.p+' puan. İyi geceler!';
+    }else if(P.timer&&P.timer.day===day()){
+      var clock=document.createElement('div');clock.className='clock';c.appendChild(clock);
+      var upd=function(){var s=Math.ceil(Math.max(0,P.timer.start+P.timer.min*60000-Date.now())/1000);clock.textContent=s>0?pad(Math.floor(s/60))+':'+pad(s%60):'Süre doldu!'};
+      upd();tick=setInterval(upd,1000);
+      var row=document.createElement('div');row.className='row';
+      row.appendChild(btn('Bitti ✓',finishMain));
+      row.appendChild(btn('Vazgeç',function(){P.timer=null;saveP();renderMain()},true));
+      c.appendChild(row);
+    }else{
+      c.appendChild(btn('Başlat',function(){P.timer={start:Date.now(),min:m.min,day:day()};saveP();renderMain()}));
+    }
+    box.appendChild(c);
+  }
+  function finishMain(){
+    var dk=day(),d=P.done[dk]=P.done[dk]||[];if(d.indexOf('main')>-1)return;
+    var before=lvl(P.xp);d.push('main');var sk=streak(),bn=(cfg.main.bonus>0&&sk%3===0)?cfg.main.bonus:0;P.xp+=cfg.main.p+bn;P.timer=null;saveP();render();
+    var after=lvl(P.xp);
+    if(after>before){var b=$('badge');b.classList.add('pop');setTimeout(function(){b.classList.remove('pop')},500);toast('Seviye atladın! Level '+after+' 🎉')}
+    else toast(bn?'🔥 '+sk+'. gece! +'+(cfg.main.p+bn)+' puan (bonus +'+bn+')':'Ana görev tamam! +'+cfg.main.p+' puan 🌙');
+  }
   function renderShop(){
     var bal=P.xp-P.spent,L=$('shop');$('bal').textContent=bal+' puan';L.innerHTML='';
     if(!cfg.rewards.length){L.innerHTML='<div class="empty">Henüz ödül yok.</div>';return}
@@ -221,6 +281,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
       b.onclick=function(){cfg.color=c;change()};w.appendChild(b);
     });
     $('sn').value=cfg.name;$('st').value=cfg.titles.join(', ');
+    $('mt').value=cfg.main.t;$('mp').value=cfg.main.p;$('mm').value=cfg.main.min;$('mo').checked=cfg.main.on;$('mb').value=cfg.main.bonus;
   }
 
   $('f').onsubmit=function(e){e.preventDefault();var t=$('nt').value.trim();if(!t)return;
@@ -229,6 +290,11 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
     cfg.rewards.push({id:nid(cfg.rewards),t:t,c:c});$('rn').value='';change()};
   $('sn').onchange=function(){cfg.name=this.value.trim().slice(0,24);change()};
   $('st').onchange=function(){var a=this.value.split(',').map(function(x){return x.trim().slice(0,30)}).filter(Boolean).slice(0,12);if(a.length){cfg.titles=a;change()}else renderSet()};
+  $('mt').onchange=function(){cfg.main.t=this.value.trim().slice(0,60)||DEF.main.t;change()};
+  $('mp').onchange=function(){cfg.main.p=clamp(parseInt(this.value,10)||DEF.main.p,5,500);change()};
+  $('mm').onchange=function(){cfg.main.min=clamp(parseInt(this.value,10)||DEF.main.min,5,30);change()};
+  $('mb').onchange=function(){cfg.main.bonus=clamp(parseInt(this.value,10)||0,0,200);change()};
+  $('mo').onchange=function(){cfg.main.on=this.checked;change()};
   $('mk').onclick=function(){
     if(!/^https?:$/.test(location.protocol)){toast('Önce uygulamayı bir internet adresine yükle');return}
     $('lu').value=location.origin+location.pathname+'#c='+enc(cfg);$('lk').hidden=false;$('lk').style.display='grid';
@@ -241,7 +307,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
   $('close').onclick=function(){adm=false;render()};
   $('reset').onclick=function(){var b=$('reset');
     if(b.dataset.s!=='1'){b.dataset.s='1';b.textContent='Emin misin? Tekrar dokun';setTimeout(function(){b.dataset.s='';b.textContent='Bu cihazdaki puanları sıfırla'},3000);return}
-    P={xp:0,spent:0,done:{}};saveP();render();b.dataset.s='';b.textContent='Bu cihazdaki puanları sıfırla'};
+    P={xp:0,spent:0,done:{},timer:null};saveP();render();b.dataset.s='';b.textContent='Bu cihazdaki puanları sıfırla'};
 
   // Yönetimi aç: başlığa 7 kez hızlıca dokun
   var taps=0,tt;
